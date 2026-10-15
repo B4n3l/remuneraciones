@@ -32,6 +32,9 @@ export default async function WorkerProfilePage({
             },
             documentos: {
                 orderBy: { createdAt: 'desc' }
+            },
+            finiquitos: {
+                orderBy: { createdAt: 'desc' }
             }
         }
     });
