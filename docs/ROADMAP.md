@@ -34,18 +34,18 @@ _Última actualización: 2026-10-15_
 - Indicadores previsionales mensuales con formulario de carga (`9720f4a`).
 
 ### Finiquitos (documental v1)
-- **Finiquito documental** — 2026-10-15 (sin commit aún; el orquestador maneja la entrega)
+- **Finiquito documental** — 2026-10-15 (rama `feat/finiquito-documental`, 5 work-unit commits; pendiente push + PR)
   - Formulario de captura 100% manual en la pestaña Documentos de la ficha del trabajador: header (fuente default 20, fecha, contrato, lugar, forma de pago, cuenta, banco, justificación, info adicional, retención judicial, representante legal), causal oficial **verbatim** (catálogo de 23, frecuentes primero), "Detalle a Pagar" con `DJ 1887` / Tributación (`Tributable`/`No tributable`) / Descripción / Monto, y footer (N° cheque/cuotas, cantidad liquidaciones).
   - Total `$ Total Finiquito` calculado **server-side** (`calcularTotalFiniquito`); el cliente nunca aporta un total confiable. Montos manuales; descuentos como negativos (no se coercionan a absoluto). El sistema NO calcula topes, recargos, indemnizaciones ni impuestos (non-goal v1).
   - PDF legal (`lib/pdf/finiquito-template.tsx`, `@react-pdf/renderer`) subido a `worker-documents`; persistencia transaccional `DocumentoTrabajador(tipo=FINIQUITO)` + `Finiquito` + `FiniquitoItem[]` (`prisma.$transaction`).
   - Descarga por URL firmada con chequeo de acceso a empresa (IDOR): `GET /api/workers/[id]/finiquitos/[finiquitoId]/download` (401/403/404).
-  - Nuevos módulos `lib/finiquito/{causales,tributacion,totals,schema}.ts`; rama `finiquito-documental`.
-  - **Requiere** correr `prisma/migrations/add_finiquito.sql` en el Supabase SQL Editor **antes** del deploy (ver Pendiente).
+  - Nuevos módulos `lib/finiquito/{causales,tributacion,totals,schema}.ts`; rama `feat/finiquito-documental`.
+  - Migración `prisma/migrations/add_finiquito.sql` **ya aplicada en Supabase** (2026-10-15): enum `TributacionFiniquito` + tablas `Finiquito`/`FiniquitoItem` confirmados vía `information_schema`/`pg_type`.
 
 ## 🔜 Pendiente
 
 ### Inmediato (retomar próxima sesión)
-- [ ] **Finiquito: aplicar `prisma/migrations/add_finiquito.sql` en Supabase ANTES del deploy** — el código de este cambio referencia las tablas `Finiquito`/`FiniquitoItem` y el enum `TributacionFiniquito` (todavía sin commitear). Si se despliega sin aplicar el SQL, el primer finiquito lanza `P2021` (mismo patrón que el drift de `Contract`). Orden: (1) correr el check read-only de drift (`information_schema.columns` + `pg_type`); (2) aplicar `add_finiquito.sql` en el SQL Editor; (3) re-verificar; (4) recién desplegar. Cambio aditivo: sin riesgo `P2022` sobre queries existentes.
+- [x] **Finiquito: aplicar `prisma/migrations/add_finiquito.sql` en Supabase ANTES del deploy** — **resuelto 2026-10-15**: enum `TributacionFiniquito` + tablas `Finiquito`/`FiniquitoItem` creados y confirmados vía `information_schema`/`pg_type`. Cambio aditivo, sin riesgo `P2022`. Falta: push de `feat/finiquito-documental` (bloqueado por identidad SSH del entorno) + deploy.
 - [x] **Drift de BD: modelo Contract sin migración SQL** — 2026-08-27: el modelo `Contract` + enum `ContractType` estaban en `schema.prisma` desde el commit `09e1e1e` (2026-01-09) sin SQL asociado; crear un contrato en producción lanzaba `type "public.ContractType" does not exist` (42704). Resuelto: SQL de fix en `prisma/migrations/add_contract_table.sql` ejecutado en Supabase SQL Editor y confirmado (el contrato se guardó).
 - [ ] **Migración de datos opcional: normalizar jornadas viejas** — contratos existentes guardan `jornada` con valores largos ("Completa (45 horas semanales)"); el select nuevo solo tiene Completa/Parcial/Part-time. Opcional: UPDATE en SQL Editor para normalizar. No urgente: solo afecta al editar contratos viejos.
 - [ ] **Confirmar en producción que "Registrar Vacaciones" genera el comprobante end-to-end** tras el fix de `fechaRegreso` (commit `1deabd0`, pusheado 2026-07-15, sin confirmar todavía por el usuario). Si falla, revisar log de Vercel para el mensaje exacto de Prisma. (Nota: los commits de la sesión 2026-08-03 fueron pusheados hoy 2026-08-10; ya se puede probar en producción.)
