@@ -5,6 +5,10 @@ import { IndefinidoContract, PlazoFijoContract, ObraFaenaContract } from "@/lib/
 import { VacationVoucher } from "@/lib/pdf/vacation-templates";
 import { AnexoContract } from "@/lib/pdf/anexo-template";
 import { numeroEnPalabras } from "@/lib/numero-en-palabras";
+import { FiniquitoTemplate } from "@/lib/pdf/finiquito-template";
+import { finiquitoGenerateSchema } from "@/lib/finiquito/schema";
+import { calcularTotalFiniquito } from "@/lib/finiquito/totals";
+import { tributacionLabel } from "@/lib/finiquito/tributacion";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import React from 'react';
@@ -246,6 +250,120 @@ export async function POST(
                     tamanioBytes: buffer.length,
                     mimeType: "application/pdf"
                 }
+            });
+
+            return NextResponse.json(doc);
+        }
+
+        if (type === "FINIQUITO") {
+            const parsed = finiquitoGenerateSchema.safeParse(body);
+            if (!parsed.success) {
+                return NextResponse.json(
+                    { error: parsed.error.issues.map(e => e.message).join(", ") },
+                    { status: 400 }
+                );
+            }
+            const d = parsed.data;
+
+            // Defensive: reject a bordered end date (matches VACACIONES validation).
+            if (new Date(d.finContrato) < new Date(d.inicioContrato)) {
+                return NextResponse.json(
+                    { error: "La fecha de fin de contrato no puede ser anterior al inicio" },
+                    { status: 400 }
+                );
+            }
+
+            // Server-side total; the client never supplies a trusted total.
+            const totalFiniquito = calcularTotalFiniquito(d.items);
+
+            const pdfData = {
+                companyName: worker.company.razonSocial,
+                companyRut: worker.company.rut,
+                workerName: `${worker.nombres} ${worker.apellidoPaterno} ${worker.apellidoMaterno}`,
+                workerRut: worker.rut,
+                cargo: worker.cargo,
+                fuente: d.fuente,
+                fecha: format(new Date(d.fecha), "PPP", { locale: es }),
+                inicioContrato: format(new Date(d.inicioContrato), "PPP", { locale: es }),
+                finContrato: format(new Date(d.finContrato), "PPP", { locale: es }),
+                lugarPrestacion: d.lugarPrestacion,
+                informacionPagos: d.informacionPagos,
+                formaPago: d.formaPago,
+                tipoCuenta: d.tipoCuenta || undefined,
+                numeroCuenta: d.numeroCuenta || undefined,
+                banco: d.banco || undefined,
+                retencionJudicial: d.retencionJudicial || undefined,
+                representanteLegal: d.representanteLegal,
+                causal: d.causal,
+                justificacionCausal: d.justificacionCausal,
+                informacionAdicional: d.informacionAdicional,
+                items: d.items.map((it) => ({
+                    dj1887: it.dj1887,
+                    tributacionLabel: tributacionLabel(it.tributacion),
+                    descripcion: it.descripcion,
+                    monto: it.monto,
+                })),
+                totalFiniquito,
+                totalEnPalabras: numeroEnPalabras(totalFiniquito),
+                numeroChequeCuotas: d.numeroChequeCuotas || undefined,
+                cantidadLiquidaciones: d.cantidadLiquidaciones,
+                currentDate: format(new Date(), "PPP", { locale: es }),
+            };
+
+            const blob = await pdf(<FiniquitoTemplate data={pdfData} />).toBlob();
+            const buffer = Buffer.from(await blob.arrayBuffer());
+
+            const fileName = `finiquito_${worker.apellidoPaterno}_${Date.now()}.pdf`;
+            const uploadResult = await uploadWorkerDocument(id, buffer, fileName);
+
+            // Three writes in one transaction: DocumentoTrabajador + Finiquito + items.
+            const doc = await prisma.$transaction(async (tx) => {
+                const documento = await tx.documentoTrabajador.create({
+                    data: {
+                        workerId: id,
+                        nombre: `Finiquito - ${format(new Date(d.fecha), "yyyy-MM-dd")}`,
+                        tipo: "FINIQUITO",
+                        storagePath: uploadResult.path,
+                        tamanioBytes: buffer.length,
+                        mimeType: "application/pdf",
+                    },
+                });
+
+                await tx.finiquito.create({
+                    data: {
+                        workerId: id,
+                        fuente: d.fuente,
+                        fecha: new Date(d.fecha),
+                        inicioContrato: new Date(d.inicioContrato),
+                        finContrato: new Date(d.finContrato),
+                        lugarPrestacion: d.lugarPrestacion,
+                        informacionPagos: d.informacionPagos,
+                        formaPago: d.formaPago,
+                        tipoCuenta: d.tipoCuenta || null,
+                        numeroCuenta: d.numeroCuenta || null,
+                        banco: d.banco || null,
+                        justificacionCausal: d.justificacionCausal,
+                        informacionAdicional: d.informacionAdicional,
+                        retencionJudicial: d.retencionJudicial || null,
+                        representanteLegal: d.representanteLegal,
+                        causal: d.causal,
+                        numeroChequeCuotas: d.numeroChequeCuotas || null,
+                        cantidadLiquidaciones: d.cantidadLiquidaciones ?? null,
+                        totalFiniquito,
+                        comprobantePath: uploadResult.path,
+                        items: {
+                            create: d.items.map((it, index) => ({
+                                dj1887: it.dj1887,
+                                tributacion: it.tributacion,
+                                descripcion: it.descripcion,
+                                monto: it.monto,
+                                orden: index,
+                            })),
+                        },
+                    },
+                });
+
+                return documento;
             });
 
             return NextResponse.json(doc);

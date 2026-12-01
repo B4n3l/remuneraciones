@@ -4,11 +4,13 @@ import { DocumentDuplicateIcon, ArrowUpTrayIcon, ArrowDownTrayIcon, ArrowPathIco
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useState } from "react";
+import Finiquito from "./Finiquito";
 
 export default function DocumentosExtras({ worker }: { worker: any }) {
     // Filtrar documentos que no sean CONTRATO ni VACACIONES para esta pestaña, o mostrar todos
     const documentos = worker.documentos || [];
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
+    const [showFiniquito, setShowFiniquito] = useState(false);
 
     const handleDownload = async (docId: string) => {
         setDownloadingId(docId);
@@ -41,11 +43,16 @@ export default function DocumentosExtras({ worker }: { worker: any }) {
                         <ArrowUpTrayIcon className="h-5 w-5" />
                         Subir Documento
                     </button>
-                    <button className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-all active:scale-95">
+                    <button
+                        onClick={() => setShowFiniquito((v) => !v)}
+                        className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-all active:scale-95"
+                    >
                         Generar Finiquito
                     </button>
                 </div>
             </div>
+
+            <Finiquito worker={worker} open={showFiniquito} onClose={() => setShowFiniquito(false)} />
 
             {documentos.length > 0 ? (
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
